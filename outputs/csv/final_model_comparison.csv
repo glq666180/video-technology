@@ -1,0 +1,5 @@
+experiment,model,imgsz,batch,device,precision,recall,mAP50,mAP50-95,source
+baseline_yolov8n_640,YOLOv8n,640,8,RTX 4060 Laptop,0.6217,0.5480,0.5878,0.3013,outputs/csv/test_eval_summary.csv
+yolov8n_960,YOLOv8n,960,8,RTX 4090 D,0.6252,0.5612,0.5976,0.3044,outputs/csv/test_eval_train_all_countries_img960_summary.csv
+yolo11m_960,YOLO11m,960,8,RTX 4090 D,0.6389,0.5998,0.6409,0.3314,outputs/csv/test_eval_train_all_countries_yolo11m_img960_summary.csv
+yolo11m_p2_960,YOLO11m-P2,960,24,"RTX 4090 D x2",0.6427,0.6164,0.6485,0.3297,outputs/csv/test_eval_train_all_countries_yolo11m_p2_img960_b24_summary.csv

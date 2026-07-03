@@ -1,0 +1,5 @@
+﻿class_id,class_name,precision,recall,mAP50,mAP50-95
+0,D00_longitudinal_crack,0.6231,0.6251,0.6414,0.357
+1,D10_transverse_crack,0.5905,0.5566,0.5752,0.2768
+2,D20_alligator_crack,0.6994,0.6218,0.6959,0.3742
+3,D40_pothole,0.5879,0.4413,0.4781,0.2095

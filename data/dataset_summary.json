@@ -1,0 +1,35 @@
+{
+  "raw_dir": "data\\raw",
+  "out_dir": "data",
+  "max_images": 0,
+  "stats": {
+    "xml_files": 30224,
+    "matched_images": 30224,
+    "missing_images": 0,
+    "kept_samples": 20853,
+    "skipped_empty": 9371
+  },
+  "split_stats": {
+    "test": {
+      "images": 2085,
+      "D00": 1718,
+      "D10": 990,
+      "D20": 1002,
+      "D40": 605
+    },
+    "val": {
+      "images": 4170,
+      "D00": 3530,
+      "D10": 2025,
+      "D20": 2026,
+      "D40": 1191
+    },
+    "train": {
+      "images": 14598,
+      "D00": 12198,
+      "D10": 7085,
+      "D20": 7120,
+      "D40": 4287
+    }
+  }
+}

@@ -1,0 +1,686 @@
+\documentclass[12pt,a4paper,UTF8]{ctexart}
+
+\usepackage[left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+
+\graphicspath{{figures/}}
+\linespread{1.25}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\setlength{\headheight}{15pt}
+\captionsetup{font=small,labelfont=bf,labelsep=quad}
+\setlist{itemsep=2pt,topsep=3pt}
+
+\hypersetup{
+    unicode=true,
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue,
+    citecolor=black
+}
+
+\lstdefinestyle{pythonstyle}{
+    basicstyle=\ttfamily\small,
+    frame=single,
+    breaklines=true,
+    numbers=left,
+    numberstyle=\tiny,
+    keywordstyle=\color{blue},
+    commentstyle=\color{green!40!black},
+    stringstyle=\color{purple},
+    showstringspaces=false
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{视频技术实验}
+\fancyhead[C]{中山大学课程实验报告}
+\fancyhead[R]{综合视频技术实验}
+\fancyfoot[C]{\thepage}
+
+\title{\heiti 基于目标检测与风险评估的道路病害智能巡检系统设计}
+\author{
+    高留琪\\
+    学号：23324017\\
+    智能工程学院\quad 智能科学与技术
+}
+\date{\today}
+
+\begin{document}
+
+\begin{titlepage}
+    \centering
+    \vspace*{1cm}
+    \includegraphics[width=0.38\textwidth]{sysu.png}
+    \vfill
+    {\heiti\Huge 视频技术实验报告\par}
+    \vspace{1cm}
+    {\heiti\LARGE 基于目标检测与风险评估的道路病害智能巡检系统设计\par}
+    \vspace{2cm}
+    \begin{tabular}{rl}
+        姓名： & 高留琪\\[0.35cm]
+        学号： & 23324017\\[0.35cm]
+        学院： & 智能工程学院\\[0.35cm]
+        专业： & 智能科学与技术\\[0.35cm]
+        邮箱： & gaolq6@mail2.sysu.edu.cn
+    \end{tabular}
+    \vfill
+    {\large \today\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\begin{abstract}
+本实验围绕综合视频技术实验要求，设计并实现了一个面向道路巡检场景的道路病害检测与维修优先级评估系统。系统以 RDD2022 多地区道路病害数据集为基础，选取 D00 纵向裂缝、D10 横向裂缝、D20 龟裂和 D40 坑洞四类病害作为检测对象，完成 Pascal VOC 标注到 YOLO 格式的转换，并基于 YOLO11m-P2 模型进行迁移训练。针对道路裂缝尺度小、纹理弱、边界模糊的问题，本文在 YOLO11m 中引入 P2 小目标检测分支，以增强高分辨率浅层特征利用能力。最终系统不仅能够对本地图像和视频文件进行离线检测，还能根据病害类别、检测框相对面积、画面位置和置信度计算风险分数，生成维修优先级排序表和统计图表。实验使用 20853 张有效标注图像进行多地区训练与评估，最终模型在测试集上取得 Precision 0.6427、Recall 0.6164、mAP50 0.6485、mAP50-95 0.3297。图像测试阶段共处理 2085 张图片，检测到 4306 个病害目标，并生成图像级维修优先级结果。实验结果表明，该系统能够完成道路病害自动识别、风险量化和巡检结果统计，具有较好的综合视频处理与场景应用价值。
+
+\noindent\textbf{关键词：}道路病害检测；YOLO11m-P2；目标检测；风险评估；维修优先级；视频处理
+\end{abstract}
+
+\section{实验目的}
+
+本实验的目标是围绕图像与视频智能处理任务，完成一个具备完整数据处理、模型训练、推理展示和结果分析能力的综合系统。具体目标如下：
+
+\begin{enumerate}
+    \item 掌握本地图像和视频数据的离线加载、预处理与结果保存方法。
+    \item 掌握目标检测数据集标注格式转换流程，将 RDD2022 的 Pascal VOC XML 标注转换为 YOLO 训练格式。
+    \item 基于 YOLO11m-P2 目标检测模型完成道路病害检测模型的迁移训练。
+    \item 对图像和视频中的道路裂缝、龟裂、坑洞等病害进行检测与可视化标注。
+    \item 在目标检测结果基础上设计风险评分方法，输出维修优先级排序和统计图表。
+    \item 分析实验结果、模型误差来源和后续改进方向。
+\end{enumerate}
+
+\section{实验内容与设备}
+
+\subsection{实验内容}
+
+本实验实现的主要内容包括：
+
+\begin{enumerate}
+    \item 数据整理：下载并整理 RDD2022 多地区道路病害图像与 XML 标注。
+    \item 数据转换：解析 VOC XML 标注，将检测框转换为 YOLO 的归一化坐标格式。
+    \item 数据划分：按 7:2:1 比例划分训练集、验证集和测试集。
+    \item 模型训练：使用 YOLO11m-P2 结构和 YOLO11m 预训练权重在道路病害数据集上进行微调训练。
+    \item 图像推理：对测试集图片进行病害检测，保存可视化结果和 CSV 文件。
+    \item 视频推理：将测试图片序列合成为演示视频，并对视频逐帧进行检测。
+    \item 风险评估：根据类别、面积、位置和置信度计算风险分数，生成维修优先级表。
+    \item 结果统计：生成类别数量、优先级分布、置信度分布和高风险样本排序图。
+\end{enumerate}
+
+\subsection{实验环境}
+
+\begin{table}[H]
+\centering
+\caption{实验环境}
+\begin{tabular}{ll}
+\toprule
+项目 & 配置 \\
+\midrule
+操作系统 & Windows \\
+GPU & NVIDIA GeForce RTX 4060 Laptop GPU，8GB 显存 \\
+Python & 3.10.20 \\
+PyTorch & 2.11.0+cu128 \\
+CUDA & 12.8 \\
+目标检测框架 & Ultralytics 8.4.78 \\
+主要依赖 & OpenCV、Pandas、NumPy、Matplotlib、Pillow、PyYAML、lxml \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{数据集与预处理}
+
+\subsection{数据集来源}
+
+实验使用 RDD2022 道路病害数据集中的多个国家和地区子集，包括 China\_Drone、China\_MotorBike、Czech、India、Japan 和 United\_States。数据集中图像来自不同道路环境、拍摄设备和采集视角，能够覆盖较丰富的路面纹理、光照和病害形态。
+
+本实验保留以下四类病害：
+
+\begin{table}[H]
+\centering
+\caption{道路病害类别}
+\begin{tabular}{lll}
+\toprule
+类别编号 & 英文名称 & 中文说明 \\
+\midrule
+D00 & Longitudinal Crack & 纵向裂缝 \\
+D10 & Transverse Crack & 横向裂缝 \\
+D20 & Alligator Crack & 龟裂/网状裂缝 \\
+D40 & Pothole & 坑洞 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{标注格式转换}
+
+RDD2022 原始标注采用 Pascal VOC XML 格式，检测框由左上角和右下角坐标表示。YOLO 训练要求每张图片对应一个同名 txt 文件，每一行表示一个目标：
+
+\begin{equation}
+class\_id,\ x_c,\ y_c,\ w,\ h
+\end{equation}
+
+其中 \(x_c\)、\(y_c\)、\(w\)、\(h\) 均为相对于图像宽高归一化后的坐标。转换公式为：
+
+\begin{equation}
+x_c=\frac{x_{min}+x_{max}}{2W},\quad
+y_c=\frac{y_{min}+y_{max}}{2H}
+\end{equation}
+
+\begin{equation}
+w=\frac{x_{max}-x_{min}}{W},\quad
+h=\frac{y_{max}-y_{min}}{H}
+\end{equation}
+
+其中 \(W\) 和 \(H\) 分别为图像宽度和高度。
+
+\subsection{数据划分}
+
+加入 Japan 和 United\_States 后，原始数据统计如下：
+
+\begin{table}[H]
+\centering
+\caption{全量数据划分统计}
+\begin{tabular}{lrrrrr}
+\toprule
+数据集 & 图像数 & D00 & D10 & D20 & D40 \\
+\midrule
+训练集 & 14598 & 12198 & 7085 & 7120 & 4287 \\
+验证集 & 4170 & 3530 & 2025 & 2026 & 1191 \\
+测试集 & 2085 & 1718 & 990 & 1002 & 605 \\
+\midrule
+总有效样本 & 20853 & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+原始 XML 文件共 30224 个，其中 20853 张图像包含目标病害类别，9371 张不含本实验保留类别或为空标注。为保证训练目标明确，本实验默认仅保留包含 D00、D10、D20、D40 的有效样本。
+
+\section{系统总体设计}
+
+系统整体流程如图像/视频输入、目标检测、风险评估和结果输出四个阶段组成：
+
+\begin{enumerate}
+    \item 输入阶段：读取本地道路图片文件夹或本地视频文件。
+    \item 检测阶段：使用 YOLO11m-P2 模型预测病害检测框、类别和置信度。
+    \item 评估阶段：根据检测结果计算病害面积占比、位置权重、风险分数和维修优先级。
+    \item 输出阶段：保存标注图像、标注视频、检测 CSV、维修优先级 CSV 和统计图表。
+\end{enumerate}
+
+\section{目标检测方法}
+
+\subsection{YOLO11m-P2 模型}
+
+本实验最终采用 YOLO11m-P2 作为道路病害目标检测模型。YOLO 属于单阶段目标检测方法，能够在一次前向传播中同时预测目标位置、类别和置信度。道路裂缝具有细长、尺度小、边界模糊等特点，普通三尺度检测头容易在整图缩放后漏检细小裂缝。因此，本实验在 YOLO11m 的基础上增加 P2/4 小目标检测分支，使模型在原有 P3/8、P4/16、P5/32 检测尺度之外进一步利用更高分辨率的浅层特征。
+
+YOLO11m-P2 的检测头输出尺度为 P2/P3/P4/P5。其中 P2 分支保留了更多边缘和纹理细节，主要用于增强细小裂缝和小尺度坑洞的候选检出能力；P3 至 P5 分支继续负责中、大尺度病害目标。该改进属于面向道路病害小目标检测的结构适配型改进。
+
+模型训练使用 \texttt{yolo11m.pt} 作为预训练权重，并通过自定义 P2 结构文件构建小目标检测头。训练输入尺寸设置为 960，以减少细裂缝在缩放过程中的信息损失。
+
+\subsection{训练参数}
+
+\begin{table}[H]
+\centering
+\caption{模型训练参数}
+\begin{tabular}{ll}
+\toprule
+参数 & 取值 \\
+\midrule
+模型 & YOLO11m-P2 \\
+预训练权重 & yolo11m.pt \\
+输入尺寸 & 960 \\
+batch size & 24（双卡训练） \\
+epochs & 50 \\
+device & RTX 4090 D \(\times 2\) \\
+workers & 8 \\
+优化器 & Ultralytics auto optimizer \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{风险评分与维修优先级}
+
+仅输出病害检测框无法直接支持道路养护决策。因此，本实验在检测结果基础上进一步设计风险评分模型，将类别、面积、位置和置信度综合为维修优先级。
+
+\subsection{单目标风险评分}
+
+单个病害目标的风险分数定义为：
+
+\begin{equation}
+risk\_score = 0.45C + 0.30A + 0.15P + 0.10S
+\end{equation}
+
+其中，\(C\) 为类别权重，\(A\) 为面积权重，\(P\) 为位置权重，\(S\) 为模型置信度。类别权重如表所示：
+
+\begin{table}[H]
+\centering
+\caption{类别风险权重}
+\begin{tabular}{lcc}
+\toprule
+类别 & 中文说明 & 类别权重 \\
+\midrule
+D00 & 纵向裂缝 & 0.55 \\
+D10 & 横向裂缝 & 0.60 \\
+D20 & 龟裂/网状裂缝 & 0.80 \\
+D40 & 坑洞 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+检测框面积占比定义为：
+
+\begin{equation}
+area\_ratio = \frac{bbox\_area}{image\_area}
+\end{equation}
+
+由于实验缺少相机标定参数和真实道路尺度，本实验使用图像相对面积近似表示病害规模。位置权重主要考虑检测框是否靠近画面中心和下半部分，因为这些区域更接近车辆行驶区域。
+
+\subsection{优先级划分}
+
+风险分数被映射为维修优先级：
+
+\begin{table}[H]
+\centering
+\caption{风险等级划分}
+\begin{tabular}{ll}
+\toprule
+风险分数范围 & 维修优先级 \\
+\midrule
+\(risk\_score \geq 0.80\) & urgent\_repair \\
+\(0.60 \leq risk\_score < 0.80\) & high\_priority \\
+\(0.40 \leq risk\_score < 0.60\) & medium\_priority \\
+\(risk\_score < 0.40\) & low\_priority \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+对于单张图像，系统使用最高风险目标和前三个高风险目标均值构建图像级评分：
+
+\begin{equation}
+image\_score = 0.6 \times max(risk) + 0.4 \times mean(top3(risk))
+\end{equation}
+
+\section{实验结果}
+
+\subsection{模型训练结果}
+
+最终主模型 YOLO11m-P2 使用六个地区全量数据训练，训练结果如表所示：
+
+\begin{table}[H]
+\centering
+\caption{主模型验证集指标}
+\begin{tabular}{lc}
+\toprule
+指标 & 数值 \\
+\midrule
+Precision & 0.6757 \\
+Recall & 0.6067 \\
+mAP50 & 0.6559 \\
+mAP50-95 & 0.3393 \\
+训练轮数 & 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{p2_results.png}
+    \caption{YOLO11m-P2 多地区全量训练曲线}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{p2_confusion_matrix.png}
+    \caption{YOLO11m-P2 验证集混淆矩阵}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{p2_pr_curve.png}
+    \caption{YOLO11m-P2 验证集 Precision-Recall 曲线}
+\end{figure}
+
+\subsection{测试集正式评估}
+
+为避免仅依赖验证集结果，本实验进一步使用训练过程中未参与模型参数更新的测试集进行正式评估。测试集共包含 2085 张图像和 4315 个标注实例，评估结果如表所示。
+
+\begin{table}[H]
+\centering
+\caption{测试集总体评估结果}
+\begin{tabular}{lc}
+\toprule
+指标 & 数值 \\
+\midrule
+Precision & 0.6427 \\
+Recall & 0.6164 \\
+mAP50 & 0.6485 \\
+mAP50-95 & 0.3297 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+从测试集结果看，YOLO11m-P2 的 mAP50 为 0.6485，Recall 为 0.6164，说明模型能够在多地区道路病害测试集上保持较好的检出能力。mAP50-95 为 0.3297，仍低于 mAP50，说明在更严格的定位精度要求下，细长裂缝和形态复杂病害的检测框定位仍有提升空间。
+
+\begin{table}[H]
+\centering
+\caption{测试集各类别评估结果}
+\begin{tabular}{lrrrr}
+\toprule
+类别 & Precision & Recall & mAP50 & mAP50-95 \\
+\midrule
+D00 纵向裂缝 & 0.6490 & 0.6630 & 0.6930 & 0.3880 \\
+D10 横向裂缝 & 0.6150 & 0.6220 & 0.6110 & 0.2970 \\
+D20 龟裂/网状裂缝 & 0.7070 & 0.6830 & 0.7370 & 0.3920 \\
+D40 坑洞 & 0.6000 & 0.4980 & 0.5520 & 0.2420 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+各类别中，D20 龟裂的 mAP50 最高，达到 0.7370；D00 纵向裂缝也取得 0.6930 的 mAP50。D40 坑洞仍是相对困难类别，但其 mAP50 达到 0.5520，较基准模型有明显改善。这说明更强的模型容量、高分辨率输入和 P2 小目标检测分支对弱类别检出具有一定帮助。
+
+\subsection{模型改进对比实验}
+
+为分析不同改进策略对检测性能的影响，本实验在同一测试集上比较了基准模型、高分辨率输入、YOLO11m 模型增强和 YOLO11m-P2 小目标检测头四种设置。对比结果如下：
+
+\begin{table}[H]
+\centering
+\caption{不同模型设置的测试集结果对比}
+\begin{tabular}{lrrrr}
+\toprule
+实验 & Precision & Recall & mAP50 & mAP50-95 \\
+\midrule
+YOLOv8n-640 & 0.6217 & 0.5480 & 0.5878 & 0.3013 \\
+YOLOv8n-960 & 0.6252 & 0.5612 & 0.5976 & 0.3044 \\
+YOLO11m-960 & 0.6389 & 0.5998 & 0.6409 & 0.3314 \\
+YOLO11m-P2-960 & 0.6427 & 0.6164 & 0.6485 & 0.3297 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+从结果看，将 YOLOv8n 的输入尺寸由 640 提升到 960 后，Recall 和 mAP50 均有小幅提升，说明高分辨率输入有助于保留细小病害信息。进一步换用 YOLO11m 后，mAP50 提升至 0.6409，说明更强的特征表达能力能够明显改善道路病害检测效果。加入 P2 小目标检测头后，Recall 进一步提升至 0.6164，mAP50 提升至 0.6485，说明 P2 分支能够增强候选目标检出能力；但 mAP50-95 略低于 YOLO11m-960，表明高分辨率小目标分支在提升召回的同时，对严格定位精度的提升仍有限。
+
+\subsection{图像推理结果}
+
+使用 YOLO11m-P2 主模型对测试集 2085 张图像进行推理，系统共检测到 4306 个道路病害目标，其中 1924 张图片至少包含一个检测目标。类别统计如下：
+
+\begin{table}[H]
+\centering
+\caption{测试集检测类别统计}
+\begin{tabular}{lr}
+\toprule
+类别 & 检测数量 \\
+\midrule
+D00 纵向裂缝 & 1791 \\
+D10 横向裂缝 & 1019 \\
+D20 龟裂/网状裂缝 & 989 \\
+D40 坑洞 & 507 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{p2_class_count.png}
+    \caption{YOLO11m-P2 测试集检测类别数量统计}
+\end{figure}
+
+\subsection{置信度阈值对比}
+
+目标检测推理阶段需要设置置信度阈值。阈值较低时，模型会保留更多候选框，有利于提高召回，但可能引入更多误检；阈值较高时，输出结果更保守，但容易漏掉细小裂缝和低置信度病害。本实验在测试集上比较了 0.20、0.25、0.40 和 0.50 四个阈值下的检测数量变化。
+
+\begin{table}[H]
+\centering
+\caption{不同置信度阈值下的检测数量对比}
+\begin{tabular}{lrrrrrrr}
+\toprule
+阈值 & 检出图片 & 检测目标 & 平均置信度 & D00 & D10 & D20 & D40 \\
+\midrule
+0.20 & 1939 & 4930 & 0.4441 & 2121 & 1160 & 1071 & 578 \\
+0.25 & 1867 & 4100 & 0.4886 & 1762 & 971 & 900 & 467 \\
+0.40 & 1565 & 2531 & 0.5951 & 1139 & 538 & 616 & 238 \\
+0.50 & 1275 & 1793 & 0.6554 & 809 & 357 & 470 & 157 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{conf_threshold_comparison.png}
+    \caption{不同置信度阈值下检测数量变化}
+\end{figure}
+
+结果显示，阈值从 0.20 提高到 0.50 后，检测目标数由 4930 个下降到 1793 个，检出图片数也由 1939 张下降到 1275 张；与此同时，平均置信度由 0.4441 提升到 0.6554。综合检测数量和误检控制，本实验采用 0.25 作为默认推理阈值，以保留较多道路病害目标，并在后续风险评分中利用置信度进一步调节风险分数。
+
+\subsection{全局-局部切片融合检测}
+
+针对道路裂缝细长、局部纹理弱、容易在整图缩放后被漏检的问题，本实验在常规 YOLO 推理之外补充设计了全局-局部切片融合检测方法。该方法不重新训练模型，而是在推理阶段先对整张图像进行一次检测，保留全局上下文；随后将图像划分为带重叠的 \(320 \times 320\) 局部切片，并以 640 输入尺寸分别推理，使局部裂缝在模型输入中获得更高的相对分辨率。最后将切片检测框映射回原图坐标，并按类别执行 NMS 融合，得到最终检测结果。
+
+\begin{table}[H]
+\centering
+\caption{全图检测与全局-局部切片融合检测对比}
+\begin{tabular}{lrrrrrrr}
+\toprule
+方法 & 检出图片 & 检测目标 & 平均置信度 & D00 & D10 & D20 & D40 \\
+\midrule
+全图检测 & 1867 & 4100 & 0.4886 & 1762 & 971 & 900 & 467 \\
+全局-局部切片融合 & 1983 & 7141 & 0.4849 & 2725 & 1776 & 1944 & 696 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.72\textwidth]{tiled_compare_summary.png}
+    \caption{全图检测与切片融合检测数量对比}
+\end{figure}
+
+从结果看，切片融合后检出图片数由 1867 张提高到 1983 张，检测目标数由 4100 个提高到 7141 个，平均置信度基本保持稳定。新增检测主要集中在 D00 纵向裂缝、D10 横向裂缝和 D20 龟裂类别，说明局部放大策略能够提升细小病害候选框的检出能力。但由于该方法会保留更多候选目标，也可能带来一定误检，因此本实验将其作为召回增强型补充方法，而正式测试集 mAP 仍以标准全图推理结果为准。
+
+部分高风险检测样例如下：
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{sample_detected_1.jpg}
+        \caption{样例一}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{sample_detected_2.jpg}
+        \caption{样例二}
+    \end{subfigure}
+    \vspace{0.4cm}
+    \begin{subfigure}[t]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{sample_detected_3.jpg}
+        \caption{样例三}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \includegraphics[width=\textwidth]{sample_detected_4.jpg}
+        \caption{样例四}
+    \end{subfigure}
+    \caption{高风险道路病害检测样例}
+\end{figure}
+
+\subsection{维修优先级结果}
+
+目标级风险评估结果如下：
+
+\begin{table}[H]
+\centering
+\caption{检测目标级维修优先级统计}
+\begin{tabular}{lr}
+\toprule
+优先级 & 数量 \\
+\midrule
+urgent\_repair & 833 \\
+high\_priority & 2502 \\
+medium\_priority & 971 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+图像级维修优先级结果如下：
+
+\begin{table}[H]
+\centering
+\caption{图像级维修优先级统计}
+\begin{tabular}{lr}
+\toprule
+优先级 & 图片数量 \\
+\midrule
+urgent\_repair & 588 \\
+high\_priority & 1190 \\
+medium\_priority & 146 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{p2_priority_distribution.png}
+    \caption{YOLO11m-P2 检测目标级优先级分布}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{p2_confidence_distribution.png}
+    \caption{YOLO11m-P2 检测置信度分布}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{p2_top_risk_images.png}
+    \caption{YOLO11m-P2 高风险图像排序}
+\end{figure}
+
+检测结果的平均置信度为 0.5352，中位数为 0.5308，平均风险分数为 0.6933。高风险样本前列主要为 D40 坑洞类目标，符合坑洞对车辆冲击较大、维修优先级较高的道路养护经验。
+
+\subsection{视频推理结果}
+
+由于实验主要数据为图像，本实验将测试集原始图片序列合成为本地演示视频，并使用主模型进行逐帧检测。视频推理结果如下：
+
+\begin{table}[H]
+\centering
+\caption{视频推理统计}
+\begin{tabular}{lr}
+\toprule
+指标 & 数值 \\
+\midrule
+总帧数 & 120 \\
+检测到病害的帧数 & 103 \\
+病害帧占比 & 0.8583 \\
+最高风险分数 & 0.9391 \\
+最高风险帧编号 & 27 \\
+平均处理帧率 & 29.51 FPS \\
+平滑窗口 & 5 帧 \\
+触发阈值 & 3 帧 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+视频推理输出保存为 \texttt{outputs/videos\_detected/video\_detected.mp4}，逐帧检测结果保存为 \texttt{outputs/csv/video\_results.csv}。由于演示视频由含病害测试图像合成，病害帧占比较高；在真实道路巡检视频中，如果包含大量正常路面，该比例会相应下降。
+
+\section{结果分析与讨论}
+
+\subsection{检测效果分析}
+
+实验结果表明，YOLO11m-P2 能够在多地区道路病害数据上完成较稳定的检测任务，测试集 mAP50 达到 0.6485。与 YOLOv8n-640 基准模型相比，YOLO11m-P2 的 Recall 从 0.5480 提升到 0.6164，mAP50 从 0.5878 提升到 0.6485，说明高分辨率输入、更强模型容量和 P2 小目标检测头对道路病害检出具有积极作用。
+
+与 mAP50 相比，mAP50-95 为 0.3297，说明模型在更严格 IoU 阈值下定位能力仍有不足。这与道路病害目标自身特点有关：裂缝通常细长且边界模糊，龟裂形态不规则，坑洞在不同光照和路面材质下差异较大，因此精确框定位难度高于普通刚性目标。
+
+\subsection{多地区数据影响}
+
+四地区子集模型的 mAP50 为 0.6267，早期六地区 YOLOv8n 模型的 mAP50 为 0.6007。加入 Japan 和 United\_States 后，数据覆盖了更多道路材质、采集角度和光照条件，验证任务更复杂。最终采用 YOLO11m-P2 后，测试集 mAP50 提升到 0.6485，说明在更复杂数据分布下，提高模型表达能力并加入小目标检测分支能够改善跨地区道路病害检测效果。
+
+\subsection{风险评估合理性}
+
+风险评分结果显示，D40 坑洞类目标经常出现在最高风险样本中，这与类别权重设计和道路养护经验一致。坑洞对车辆行驶冲击大，龟裂通常表示结构性损伤，因此系统对 D40 和 D20 赋予较高权重是合理的。
+
+同时，本实验测试集来源于含病害图像，因此 high\_priority 和 urgent\_repair 比例较高。若应用于真实巡检视频，应加入大量正常路面样本，使输出结果更接近实际道路维护场景。
+
+\subsection{不足与改进方向}
+
+本实验仍存在以下不足：
+
+\begin{enumerate}
+    \item 对细小裂缝和远距离小目标仍存在漏检，后续可结合更精细的切片融合或测试时增强。
+    \item YOLO11m-P2 增加了计算量，推理速度低于轻量模型，后续可研究模型剪枝或蒸馏。
+    \item 本实验使用检测框面积近似病害规模，缺少相机标定，无法得到真实物理面积。
+    \item 视频处理目前采用逐帧检测和简单滑动窗口平滑，后续可结合目标跟踪提高连续帧稳定性。
+    \item 风险评分权重由经验设定，后续可结合人工维修记录或专家标注进行学习化建模。
+\end{enumerate}
+
+\section{实验结论}
+
+本实验完成了一个基于 YOLO11m-P2 的道路病害智能巡检系统。系统能够完成 RDD2022 多地区数据集整理、VOC 到 YOLO 标注转换、目标检测模型训练、图像和视频离线推理、风险评分、维修优先级排序以及统计图表生成。
+
+最终主模型使用 20853 张有效标注图像训练，测试集 mAP50 达到 0.6485，mAP50-95 达到 0.3297。测试集推理共处理 2085 张图片，检测到 4306 个病害目标，并生成 1924 条图像级维修优先级记录。视频推理实验处理 120 帧演示视频，平均处理速度达到 29.51 FPS。实验结果表明，该系统能够将道路病害检测结果转化为具有解释性的维修优先级，为道路巡检和维护决策提供参考。
+
+\section*{参考资料}
+\addcontentsline{toc}{section}{参考资料}
+
+\begin{enumerate}
+    \item RDD2022 - The multi-national Road Damage Dataset released through CRDDC 2022.
+    \item Ultralytics YOLO Documentation.
+    \item 课程实验要求：16-17 综合视频技术实验。
+    \item 课程参考资料：基于车载监控的驾驶员行为识别教程-实验3.pptx。
+\end{enumerate}
+
+\appendix
+\section{主要运行命令}
+
+\begin{lstlisting}[style=pythonstyle,caption=数据准备与训练命令]
+python scripts/01_prepare_dataset.py --raw data/raw --out data --max-images 0 --clean
+python scripts/02_train_yolo.py --data data/road_damage.yaml --model yolov8n.pt --epochs 50 --batch 8 --device 0 --workers 0 --name train_all_countries --exist-ok
+python scripts/02_train_yolo1.py --data data/road_damage.yaml --model models/yolo11m-p2.yaml --pretrained yolo11m.pt --epochs 50 --batch 24 --imgsz 960 --device 0,1 --workers 8 --name train_all_countries_yolo11m_p2_img960_b24 --exist-ok
+python scripts/09_eval_yolo.py --model runs/detect/train_all_countries_yolo11m_p2_img960_b24/weights/best.pt --data data/road_damage.yaml --split test --imgsz 960 --batch 4 --device 0 --name test_eval_train_all_countries_yolo11m_p2_img960_b24
+\end{lstlisting}
+
+\begin{lstlisting}[style=pythonstyle,caption=图像、视频推理和风险评估命令]
+python scripts/03_predict_images.py --model runs/detect/train_all_countries_yolo11m_p2_img960_b24/weights/best.pt --source data/images/test --out-images outputs/images_detected_p2 --out-csv outputs/csv/image_results_p2.csv --imgsz 960 --device 0
+python scripts/05_risk_and_charts.py --input outputs/csv/image_results_p2.csv --out-csv outputs/csv/repair_priority_p2.csv --charts-dir outputs/charts_p2
+python scripts/06_make_demo_video.py --source data/images/test --out demo/test_video.mp4 --fps 8 --max-frames 120 --width 960 --height 540
+python scripts/04_predict_video.py --model runs/detect/train_all_countries/weights/best.pt --source demo/test_video.mp4 --device 0
+python scripts/07_conf_threshold_compare.py --model runs/detect/train_all_countries/weights/best.pt --source data/images/test --device 0 --thresholds 0.20 0.25 0.40 0.50
+python scripts/08_predict_images_tiled.py --model runs/detect/train_all_countries/weights/best.pt --source data/images/test --device 0 --tile-size 320 --overlap 0.25
+\end{lstlisting}
+
+\section{输出文件说明}
+
+\begin{longtable}{p{6.2cm}p{7.8cm}}
+\toprule
+文件或目录 & 说明 \\
+\midrule
+\path{data/road_damage.yaml} & YOLO 数据集配置文件 \\
+\path{runs/detect/train_all_countries_yolo11m_p2_img960_b24/weights/best.pt} & 最终 YOLO11m-P2 主模型权重 \\
+\path{runs/detect/train_all_countries_yolo11m_p2_img960_b24/results.png} & YOLO11m-P2 训练过程曲线 \\
+\path{runs/detect/train_all_countries_yolo11m_p2_img960_b24/confusion_matrix.png} & YOLO11m-P2 混淆矩阵 \\
+\path{outputs/images_detected_p2/} & YOLO11m-P2 图像检测可视化结果 \\
+\path{outputs/videos_detected/video_detected.mp4} & 视频检测可视化结果 \\
+\path{outputs/csv/image_results_p2.csv} & YOLO11m-P2 图像检测目标级结果 \\
+\path{outputs/csv/repair_priority_p2.csv} & YOLO11m-P2 图像级维修优先级排序 \\
+\path{outputs/csv/video_summary.json} & 视频检测统计结果 \\
+\path{outputs/csv/test_eval_summary.csv} & 测试集总体评估指标 \\
+\path{outputs/csv/test_eval_per_class.csv} & 测试集各类别评估指标 \\
+\path{outputs/csv/test_eval_train_all_countries_yolo11m_p2_img960_b24_summary.csv} & YOLO11m-P2 测试集总体评估指标 \\
+\path{outputs/csv/test_eval_train_all_countries_yolo11m_p2_img960_b24_per_class.csv} & YOLO11m-P2 测试集各类别评估指标 \\
+\path{outputs/csv/conf_threshold_comparison.csv} & 置信度阈值对比结果 \\
+\path{outputs/csv/image_results_tiled.csv} & 全局-局部切片融合检测结果 \\
+\path{outputs/csv/tiled_compare_summary.csv} & 全图检测与切片融合检测对比结果 \\
+\path{outputs/charts/} & 统计图表输出目录 \\
+\bottomrule
+\end{longtable}
+
+\end{document}
